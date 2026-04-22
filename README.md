@@ -2,10 +2,8 @@
 
 A tiny Zsh prompt theme + “rainbow typewriter” effect, with an interactive installer.
 
-This repo contains:
-
-- `turn_your_shell_a_lesbian.sh`: interactive installer/uninstaller (adds/removes a block in `~/.zshrc`).
-- `lesbiancolor.sh`: the actual Zsh theme file (prompt + ZLE hook).
+![Demo (Rainbow)](./final_demo_rainbow.png)
+![Demo (Purple)](./final_demo_purple.png)
 
 ## Requirements
 
