@@ -5,6 +5,8 @@
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](#tested-on)
 [![Release](https://img.shields.io/github/v/tag/yc1838/lesbian-shell-color?label=release)](https://github.com/yc1838/lesbian-shell-color/releases)
 
+![Demo (Animated GIF)](./demo_lsc.gif)
+
 A tiny Zsh prompt theme + “rainbow typewriter” effect, with an interactive installer.
 
 ![Demo (Rainbow Typewriter on Dark Theme)](./final_demo_rainbow.png)
