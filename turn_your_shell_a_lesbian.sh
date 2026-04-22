@@ -9,7 +9,13 @@ printf '\e[8;24;95t'
 if [[ "$1" == "--back" ]]; then
     echo "🗑️ Removing Pride Shell configuration from ~/.zshrc..."
     if [ -f "$HOME/.zshrc" ]; then
-        perl -0777 -pi.bak -e 's/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.sh"\n?//gs' "$HOME/.zshrc"
+        # Remove the sentineled block (current format) AND any legacy
+        # pre-1.0 block that was written without sentinels.
+        perl -0777 -pi.bak -e '
+            s/(?:\n|^)# >>> pride-shell >>>.*?# <<< pride-shell <<<\n?//gs;
+            s/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.sh"\n?//gs;
+        ' "$HOME/.zshrc"
+        rm -f "$HOME/.zshrc.bak"
         echo "✅ Uninstalled successfully! Your terminal is now back to its original state."
         echo "   Please restart your terminal or run: source ~/.zshrc"
     else
@@ -250,25 +256,25 @@ run_theme_menu "${OPTIONS[@]}"
 CHOICE=$?
 
 if [ "$CHOICE" -eq 0 ]; then
-    THEME_MODE="dark"
+    PRIDE_THEME_MODE="dark"
     RAINBOW_TYPING="off"
-    INPUT_COLOR="default"
+    PRIDE_INPUT_COLOR="default"
 elif [ "$CHOICE" -eq 1 ]; then
-    THEME_MODE="dark"
+    PRIDE_THEME_MODE="dark"
     RAINBOW_TYPING="on"
-    INPUT_COLOR="purple"
+    PRIDE_INPUT_COLOR="purple"
 elif [ "$CHOICE" -eq 2 ]; then
-    THEME_MODE="light"
+    PRIDE_THEME_MODE="light"
     RAINBOW_TYPING="on"
-    INPUT_COLOR="purple"
+    PRIDE_INPUT_COLOR="purple"
 elif [ "$CHOICE" -eq 3 ]; then
-    THEME_MODE="dark"
+    PRIDE_THEME_MODE="dark"
     RAINBOW_TYPING="off"
-    INPUT_COLOR="purple"
+    PRIDE_INPUT_COLOR="purple"
 elif [ "$CHOICE" -eq 4 ]; then
-    THEME_MODE="light"
+    PRIDE_THEME_MODE="light"
     RAINBOW_TYPING="off"
-    INPUT_COLOR="purple"
+    PRIDE_INPUT_COLOR="purple"
 fi
 
 # 2. Prompt for username
@@ -283,16 +289,23 @@ echo -e "$BOX_BOT"
 
 # Move cursor up to input line and read
 echo -ne "\033[3A\033[${INPUT_COL}G"
-read THEME_USER
-if [[ -z "$THEME_USER" ]]; then
-    THEME_USER="%n"
+read PRIDE_THEME_USER
+if [[ -z "$PRIDE_THEME_USER" ]]; then
+    PRIDE_THEME_USER="%n"
 fi
 
 # Move cursor back down below the box
 echo -ne "\033[2B"
 
-# Get absolute path of lesbiancolor.sh
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
+# Get absolute path of lesbiancolor.sh robustly (resolving symlinks)
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+  DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+SCRIPT_DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
+
 THEME_SCRIPT="$SCRIPT_DIR/lesbiancolor.sh"
 
 if [ ! -f "$THEME_SCRIPT" ]; then
@@ -300,11 +313,19 @@ if [ ! -f "$THEME_SCRIPT" ]; then
     exit 1
 fi
 
+# Enable strict error handling for the final configuration injection
+set -e
+
 ZSHRC="$HOME/.zshrc"
 
-# Clean up any existing Pride Shell configurations before injecting a new one
+# Clean up any existing Pride Shell configurations before injecting a new one.
+# Strips both the current sentineled block and any legacy pre-1.0 block.
 if [ -f "$ZSHRC" ]; then
-    perl -0777 -pi.bak -e 's/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.sh"\n?//gs' "$ZSHRC"
+    perl -0777 -pi.bak -e '
+        s/(?:\n|^)# >>> pride-shell >>>.*?# <<< pride-shell <<<\n?//gs;
+        s/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.sh"\n?//gs;
+    ' "$ZSHRC"
+    rm -f "$ZSHRC.bak"
 fi
 
 # 3. Play loading animation
@@ -312,15 +333,16 @@ run_loading "$MSG_LOADING"
 
 cat <<EOF >> "$ZSHRC"
 
-# ==========================================
+# >>> pride-shell >>>
 # Pride Shell Theme Configuration
 # Installed on $(date)
-# ==========================================
-export PRIDE_THEME_MODE="$THEME_MODE"
-export PRIDE_THEME_USER="$THEME_USER"
+# Managed by turn_your_shell_a_lesbian.sh -- do not edit between the sentinels.
+export PRIDE_THEME_MODE="$PRIDE_THEME_MODE"
+export PRIDE_THEME_USER="$PRIDE_THEME_USER"
 export RAINBOW_TYPING="$RAINBOW_TYPING"
-export PRIDE_INPUT_COLOR="$INPUT_COLOR"
+export PRIDE_INPUT_COLOR="$PRIDE_INPUT_COLOR"
 source "$THEME_SCRIPT"
+# <<< pride-shell <<<
 EOF
 
 # 4. Show success screen

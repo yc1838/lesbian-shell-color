@@ -1,3 +1,4 @@
+# -*- zsh -*-
 # ==========================================
 # Pride Shell Theme (Lesbian & Trans Flag Edition)
 # Open Source Version v1.0
@@ -44,14 +45,16 @@ if [[ "$PRIDE_INPUT_COLOR" == "default" ]]; then
 fi
 
 # ------------------------------------------
-# 3. 生成 Prompt
+# 3. 生成提示符 (Generate Prompt)
 # ------------------------------------------
 PROMPT="%F{${theme_colors[arrow]}}➜ %F{${theme_colors[user]}}${PRIDE_THEME_USER}%F{${theme_colors[at]}}@%F{${theme_colors[dir]}}%1~ %F{${theme_colors[dollar]}}$ %F{${theme_colors[input]}}"
 
 # 在敲下回车键执行命令的瞬间，重置颜色，防止污染外部程序的输出
-preexec() {
+pride_theme_reset_color() {
   print -rn -- $'\e[0m'
 }
+autoload -Uz add-zsh-hook
+add-zsh-hook preexec pride_theme_reset_color
 
 # ------------------------------------------
 # 4. 彩虹打字机 (Rainbow Typewriter ZLE Hook)
