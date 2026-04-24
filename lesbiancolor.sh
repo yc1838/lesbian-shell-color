@@ -1,8 +1,15 @@
 # -*- zsh -*-
 # ==========================================
-# Pride Shell Theme (Lesbian & Trans Flag Edition)
-# Open Source Version v1.0
+# Pride Shell Theme (Lesbian & Trans Flag Edition) — zsh edition
+# Open Source Version v1.1
 # ==========================================
+#
+# This file uses zsh-only features (ZLE, %F{...} prompt escapes, typeset -A).
+# For bash, source lesbiancolor.bash instead. For fish, source lesbiancolor.fish.
+if [ -z "${ZSH_VERSION:-}" ]; then
+    echo "lesbiancolor.sh: requires zsh. Use lesbiancolor.bash or lesbiancolor.fish for your shell." >&2
+    return 0 2>/dev/null || exit 0
+fi
 
 # ------------------------------------------
 # 1. 用户配置区 (Configuration)

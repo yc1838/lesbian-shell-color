@@ -4,22 +4,89 @@
 printf '\e[8;24;95t'
 
 # ================================
+# Shell detection / override
+# ================================
+# Supported shells: zsh (full feature), bash (prompt + optional ble.sh syntax
+# highlight), fish (prompt + per-token rainbow approximation).
+#
+# Detection order:
+#   1. --shell=zsh|bash|fish   (explicit override, also strips it from args)
+#   2. $SHELL env (from login shell)
+#   3. fallback: zsh
+TARGET_SHELL=""
+EXPLICIT_SHELL=0
+_filtered_args=()
+for _arg in "$@"; do
+    case "$_arg" in
+        --shell=*) TARGET_SHELL="${_arg#--shell=}"; EXPLICIT_SHELL=1 ;;
+        *) _filtered_args+=("$_arg") ;;
+    esac
+done
+set -- "${_filtered_args[@]}"
+unset _filtered_args _arg
+
+if [ -z "$TARGET_SHELL" ]; then
+    case "$(basename "${SHELL:-}")" in
+        zsh)  TARGET_SHELL="zsh"  ;;
+        bash) TARGET_SHELL="bash" ;;
+        fish) TARGET_SHELL="fish" ;;
+        *)    TARGET_SHELL="zsh"  ;;
+    esac
+fi
+
+# Apply shell -> rc file / theme file mapping.
+_apply_shell_paths() {
+    case "$TARGET_SHELL" in
+        zsh)
+            RC_FILE="$HOME/.zshrc"
+            THEME_FILENAME="lesbiancolor.sh"
+            ;;
+        bash)
+            RC_FILE="$HOME/.bashrc"
+            THEME_FILENAME="lesbiancolor.bash"
+            ;;
+        fish)
+            RC_FILE="$HOME/.config/fish/config.fish"
+            THEME_FILENAME="lesbiancolor.fish"
+            ;;
+        *)
+            echo "❌ Unsupported shell: $TARGET_SHELL (expected zsh, bash, or fish)."
+            exit 1
+            ;;
+    esac
+}
+_apply_shell_paths
+
+# Helper: strip any Pride Shell block (sentineled + legacy) from a given rc file.
+# Works for zsh/bash (shell-style # comments) and fish (# comments too).
+_strip_pride_block() {
+    local f="$1"
+    [ -f "$f" ] || return 0
+    perl -0777 -pi.bak -e '
+        s/(?:\n|^)# >>> pride-shell >>>.*?# <<< pride-shell <<<\n?//gs;
+        s/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.(?:sh|bash|fish)"\n?//gs;
+    ' "$f"
+    rm -f "$f.bak"
+}
+
+# ================================
 # Check for --back uninstall flag
 # ================================
 if [[ "$1" == "--back" ]]; then
-    echo "🗑️ Removing Pride Shell configuration from ~/.zshrc..."
-    if [ -f "$HOME/.zshrc" ]; then
-        # Remove the sentineled block (current format) AND any legacy
-        # pre-1.0 block that was written without sentinels.
-        perl -0777 -pi.bak -e '
-            s/(?:\n|^)# >>> pride-shell >>>.*?# <<< pride-shell <<<\n?//gs;
-            s/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.sh"\n?//gs;
-        ' "$HOME/.zshrc"
-        rm -f "$HOME/.zshrc.bak"
+    echo "🗑️ Removing Pride Shell configuration from all known shell rc files..."
+    _removed_any=0
+    for _f in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.config/fish/config.fish"; do
+        if [ -f "$_f" ] && grep -q '# >>> pride-shell >>>' "$_f" 2>/dev/null; then
+            _strip_pride_block "$_f"
+            echo "   • cleaned: $_f"
+            _removed_any=1
+        fi
+    done
+    if [ "$_removed_any" -eq 1 ]; then
         echo "✅ Uninstalled successfully! Your terminal is now back to its original state."
-        echo "   Please restart your terminal or run: source ~/.zshrc"
+        echo "   Please restart your terminal."
     else
-        echo "⚠️ ~/.zshrc not found. Nothing to remove."
+        echo "⚠️ No Pride Shell blocks found. Nothing to remove."
     fi
     exit 0
 fi
@@ -190,6 +257,47 @@ LANG_CHOICE=$?
 # Clear the language selection menu
 clear
 
+# ================================
+# Shell selection (skippable via --shell=)
+# ================================
+# The auto-detected shell (from $SHELL) is listed first so pressing ENTER
+# keeps current behavior. Users can arrow-down to install for a different
+# shell without re-running the installer with --shell=.
+if [ "$EXPLICIT_SHELL" -eq 0 ]; then
+    if [ "$LANG_CHOICE" -eq 0 ]; then
+        _shell_prompt_1="🐚 Detected login shell: \033[1;36m$TARGET_SHELL\033[0m (from \$SHELL)"
+        _shell_prompt_2="   Install for which shell? (UP/DOWN to change, ENTER to confirm)"
+    else
+        _shell_prompt_1="🐚 自动检测到的登录 shell：\033[1;36m$TARGET_SHELL\033[0m（来自 \$SHELL）"
+        _shell_prompt_2="   要为哪个 shell 安装？（上下键选择，回车确认）"
+    fi
+
+    _label_zsh="zsh   →  ~/.zshrc"
+    _label_bash="bash  →  ~/.bashrc"
+    _label_fish="fish  →  ~/.config/fish/config.fish"
+
+    case "$TARGET_SHELL" in
+        zsh)  SHELL_MENU=("$_label_zsh"  "$_label_bash" "$_label_fish") ;;
+        bash) SHELL_MENU=("$_label_bash" "$_label_zsh"  "$_label_fish") ;;
+        fish) SHELL_MENU=("$_label_fish" "$_label_zsh"  "$_label_bash") ;;
+    esac
+
+    echo -e "$_shell_prompt_1"
+    echo -e "$_shell_prompt_2"
+    echo ""
+
+    run_lang_menu "${SHELL_MENU[@]}"
+    _shell_choice=$?
+    _chosen_label="${SHELL_MENU[$_shell_choice]}"
+    case "$_chosen_label" in
+        zsh*)  TARGET_SHELL="zsh"  ;;
+        bash*) TARGET_SHELL="bash" ;;
+        fish*) TARGET_SHELL="fish" ;;
+    esac
+    _apply_shell_paths
+    clear
+fi
+
 PREFIX_DARK="\033[38;2;216;75;32m➜ \033[38;2;239;118;39muser\033[38;2;255;255;255m@\033[38;2;209;98;164mfolder \033[38;2;163;2;98m$ \033[0m"
 PREFIX_LIGHT="\033[38;2;201;59;78m➜ \033[38;2;217;119;43muser\033[38;2;136;136;136m@\033[38;2;160;80;123mfolder \033[38;2;139;80;153m$ \033[0m"
 
@@ -209,9 +317,9 @@ if [ "$LANG_CHOICE" -eq 0 ]; then
     MSG_PREVIEW_INTRO="🎨 Use UP/DOWN arrows to select your style, then press ENTER:"
     MSG_USER="📛 What username would you like to display? (Leave blank for default): "
     INPUT_COL=75
-    MSG_LOADING="🚀 Writing configuration to ~/.zshrc..."
+    MSG_LOADING="🚀 Writing configuration to $RC_FILE..."
     MSG_ERR_MISSING="❌ Error: Cannot find theme file (\$THEME_SCRIPT). Make sure it's in the same directory!"
-    MSG_SUCCESS="✅ Installation complete!"
+    MSG_SUCCESS="✅ Installation complete! (shell: $TARGET_SHELL)"
     MSG_RESTART="Please restart your terminal or manually run the following command to apply:"
     
     OPTIONS=(
@@ -237,9 +345,9 @@ else
     MSG_PREVIEW_INTRO="🎨 请按【键盘上下键】选择你喜欢的风格，然后按【回车键】确认："
     MSG_USER="📛 你希望显示什么名字？(留空使用默认): "
     INPUT_COL=44
-    MSG_LOADING="🚀 正在将绝美配置写入 ~/.zshrc..."
+    MSG_LOADING="🚀 正在将绝美配置写入 $RC_FILE..."
     MSG_ERR_MISSING="❌ 错误：找不到主题文件 (\$THEME_SCRIPT)。请确保它和此安装脚本在同一个目录下！"
-    MSG_SUCCESS="✅ 安装成功！"
+    MSG_SUCCESS="✅ 安装成功！(Shell: $TARGET_SHELL)"
     MSG_RESTART="请重启终端，或者手动运行以下命令来立刻体验："
     
     OPTIONS=(
@@ -297,7 +405,7 @@ fi
 # Move cursor back down below the box
 echo -ne "\033[2B"
 
-# Get absolute path of lesbiancolor.sh robustly (resolving symlinks)
+# Get absolute path of the theme file robustly (resolving symlinks)
 SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do
   DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
@@ -306,7 +414,7 @@ while [ -h "$SOURCE" ]; do
 done
 SCRIPT_DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
 
-THEME_SCRIPT="$SCRIPT_DIR/lesbiancolor.sh"
+THEME_SCRIPT="$SCRIPT_DIR/$THEME_FILENAME"
 
 if [ ! -f "$THEME_SCRIPT" ]; then
     echo -e "\n$MSG_ERR_MISSING"
@@ -316,22 +424,43 @@ fi
 # Enable strict error handling for the final configuration injection
 set -e
 
-ZSHRC="$HOME/.zshrc"
+# Ensure the rc file (and parent dir, relevant for fish) exists.
+mkdir -p "$(dirname "$RC_FILE")"
+touch "$RC_FILE"
 
-# Clean up any existing Pride Shell configurations before injecting a new one.
-# Strips both the current sentineled block and any legacy pre-1.0 block.
-if [ -f "$ZSHRC" ]; then
-    perl -0777 -pi.bak -e '
-        s/(?:\n|^)# >>> pride-shell >>>.*?# <<< pride-shell <<<\n?//gs;
-        s/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.sh"\n?//gs;
-    ' "$ZSHRC"
-    rm -f "$ZSHRC.bak"
-fi
+# Clean up any existing Pride Shell configurations in the target rc file
+# before injecting a new one. Strips both the sentineled block and any
+# legacy pre-1.0 block.
+_strip_pride_block "$RC_FILE"
 
 # 3. Play loading animation
 run_loading "$MSG_LOADING"
 
-cat <<EOF >> "$ZSHRC"
+# Shell-appropriate default for display name when user left it blank.
+if [[ "$PRIDE_THEME_USER" == "%n" ]]; then
+    case "$TARGET_SHELL" in
+        bash) PRIDE_THEME_USER='\u' ;;
+        fish) PRIDE_THEME_USER="$(whoami)" ;;
+        # zsh: keep %n
+    esac
+fi
+
+if [ "$TARGET_SHELL" = "fish" ]; then
+    cat <<EOF >> "$RC_FILE"
+
+# >>> pride-shell >>>
+# Pride Shell Theme Configuration
+# Installed on $(date)
+# Managed by turn_your_shell_a_lesbian.sh -- do not edit between the sentinels.
+set -gx PRIDE_THEME_MODE "$PRIDE_THEME_MODE"
+set -gx PRIDE_THEME_USER "$PRIDE_THEME_USER"
+set -gx RAINBOW_TYPING "$RAINBOW_TYPING"
+set -gx PRIDE_INPUT_COLOR "$PRIDE_INPUT_COLOR"
+source "$THEME_SCRIPT"
+# <<< pride-shell <<<
+EOF
+else
+    cat <<EOF >> "$RC_FILE"
 
 # >>> pride-shell >>>
 # Pride Shell Theme Configuration
@@ -344,6 +473,7 @@ export PRIDE_INPUT_COLOR="$PRIDE_INPUT_COLOR"
 source "$THEME_SCRIPT"
 # <<< pride-shell <<<
 EOF
+fi
 
 # 4. Show success screen
 clear
@@ -354,7 +484,7 @@ echo -e "${C1}│${CR}\033[90G${C5}│${CR}"
 echo -e "${C1}│${CR}  \033[38;2;162;228;184m$MSG_SUCCESS\033[0m\033[90G${C5}│${CR}"
 echo -e "${C1}│${CR}\033[90G${C5}│${CR}"
 echo -e "${C1}│${CR}  $MSG_RESTART\033[90G${C5}│${CR}"
-echo -e "${C1}│${CR}    \033[36msource ~/.zshrc\033[0m\033[90G${C5}│${CR}"
+echo -e "${C1}│${CR}    \033[36msource $RC_FILE\033[0m\033[90G${C5}│${CR}"
 echo -e "${C1}│${CR}\033[90G${C5}│${CR}"
 echo -e "$BOX_BOT"
 echo ""
