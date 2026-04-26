@@ -80,10 +80,10 @@ end
 function _ps_fish_color_apply
     if test "$RAINBOW_TYPING" = on
         set -g fish_color_command         $_ps_r1
-        set -g fish_color_keyword         $_ps_r5
-        set -g fish_color_param           $_ps_r2
-        set -g fish_color_option          $_ps_r3
+        set -g fish_color_option          $_ps_r2
+        set -g fish_color_param           $_ps_r3
         set -g fish_color_quote           $_ps_r4
+        set -g fish_color_keyword         $_ps_r5
         set -g fish_color_redirection     $_ps_r6
         set -g fish_color_operator        $_ps_t1
         set -g fish_color_escape          $_ps_t2

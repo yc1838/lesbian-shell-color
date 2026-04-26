@@ -3,6 +3,10 @@
 # Attempt to automatically resize the terminal to 95 columns to fit the TUI perfectly
 printf '\e[8;24;95t'
 
+# Reset terminal to a known-good state so interactive menus work even when
+# launched from inside fish (which leaves the tty in raw mode).
+stty sane 2>/dev/null || true
+
 # ================================
 # Shell detection / override
 # ================================
@@ -59,14 +63,30 @@ _apply_shell_paths
 
 # Helper: strip any Pride Shell block (sentineled + legacy) from a given rc file.
 # Works for zsh/bash (shell-style # comments) and fish (# comments too).
+#
+# Regex notes:
+#   - The `m` flag anchors `^` at start-of-line; `s` lets `.` cross newlines.
+#   - `(?:^|\n)\K` asserts we are at start-of-string or right after a newline
+#     without consuming that newline — so the preceding non-blank line stays
+#     intact. The following `\n?` eats at most one EXTRA newline (a blank line
+#     the installer prepends) to prevent blank-line buildup across cycles.
 _strip_pride_block() {
     local f="$1"
     [ -f "$f" ] || return 0
     perl -0777 -pi.bak -e '
-        s/(?:\n|^)# >>> pride-shell >>>.*?# <<< pride-shell <<<\n?//gs;
-        s/(?:\n|^)# ==========================================\n# Pride Shell Theme Configuration\n.*?source ".*?lesbiancolor\.(?:sh|bash|fish)"\n?//gs;
+        s/(?:^|\n)\K\n?# >>> pride-shell >>>.*?# <<< pride-shell <<<\n?//gs;
+        s/^# ==========================================\n# Pride Shell Theme Configuration\n.*?source ["'"'"'].*?lesbiancolor\.(?:sh|bash|fish)["'"'"']\n?//gms;
     ' "$f"
     rm -f "$f.bak"
+}
+
+# Helper: shell-quote a value safely for embedding inside single quotes in
+# the generated rc file. Escapes any single quote in $1 by closing the
+# quoted string, inserting an escaped quote, and reopening — the standard
+# POSIX-safe technique. Used to prevent command injection via the username
+# prompt (where a user could otherwise type `";rm -rf ~;"`).
+_sq_escape() {
+    printf "%s" "$1" | sed "s/'/'\\\\''/g"
 }
 
 # ================================
@@ -76,7 +96,7 @@ if [[ "$1" == "--back" ]]; then
     echo "🗑️ Removing Pride Shell configuration from all known shell rc files..."
     _removed_any=0
     for _f in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.config/fish/config.fish"; do
-        if [ -f "$_f" ] && grep -q '# >>> pride-shell >>>' "$_f" 2>/dev/null; then
+        if [ -f "$_f" ] && grep -qE '# >>> pride-shell >>>|# Pride Shell Theme Configuration' "$_f" 2>/dev/null; then
             _strip_pride_block "$_f"
             echo "   • cleaned: $_f"
             _removed_any=1
@@ -142,7 +162,7 @@ run_lang_menu() {
                 ((selected++))
                 if [ $selected -ge $num_options ]; then selected=0; fi
             fi
-        elif [[ $key == "" ]]; then
+        elif [[ $key == "" || $key == $'\r' || $key == $'\n' ]]; then
             break
         fi
         
@@ -190,7 +210,7 @@ run_theme_menu() {
                 ((selected++))
                 if [ $selected -ge $num_options ]; then selected=0; fi
             fi
-        elif [[ $key == "" ]]; then
+        elif [[ $key == "" || $key == $'\r' || $key == $'\n' ]]; then
             break
         fi
         
@@ -395,9 +415,11 @@ echo -e "${C1}│${CR}  $MSG_USER\033[90G${C5}│${CR}"
 echo -e "${C1}│${CR}\033[90G${C5}│${CR}"
 echo -e "$BOX_BOT"
 
-# Move cursor up to input line and read
+# Move cursor up to input line and read.
+# `-r` disables backslash interpretation so a username like `lil\nith` is
+# preserved literally instead of being interpreted as escape sequences.
 echo -ne "\033[3A\033[${INPUT_COL}G"
-read PRIDE_THEME_USER
+read -r PRIDE_THEME_USER
 if [[ -z "$PRIDE_THEME_USER" ]]; then
     PRIDE_THEME_USER="%n"
 fi
@@ -445,18 +467,28 @@ if [[ "$PRIDE_THEME_USER" == "%n" ]]; then
     esac
 fi
 
+# Single-quote-escape every value before embedding it into the rc file so
+# user-supplied input (especially the freeform username) cannot escape its
+# quotes and inject shell commands.
+_sq_mode=$(_sq_escape "$PRIDE_THEME_MODE")
+_sq_user=$(_sq_escape "$PRIDE_THEME_USER")
+_sq_rainbow=$(_sq_escape "$RAINBOW_TYPING")
+_sq_input=$(_sq_escape "$PRIDE_INPUT_COLOR")
+_sq_theme=$(_sq_escape "$THEME_SCRIPT")
+_sq_date=$(_sq_escape "$(date)")
+
 if [ "$TARGET_SHELL" = "fish" ]; then
     cat <<EOF >> "$RC_FILE"
 
 # >>> pride-shell >>>
 # Pride Shell Theme Configuration
-# Installed on $(date)
+# Installed on $_sq_date
 # Managed by turn_your_shell_a_lesbian.sh -- do not edit between the sentinels.
-set -gx PRIDE_THEME_MODE "$PRIDE_THEME_MODE"
-set -gx PRIDE_THEME_USER "$PRIDE_THEME_USER"
-set -gx RAINBOW_TYPING "$RAINBOW_TYPING"
-set -gx PRIDE_INPUT_COLOR "$PRIDE_INPUT_COLOR"
-source "$THEME_SCRIPT"
+set -gx PRIDE_THEME_MODE '$_sq_mode'
+set -gx PRIDE_THEME_USER '$_sq_user'
+set -gx RAINBOW_TYPING '$_sq_rainbow'
+set -gx PRIDE_INPUT_COLOR '$_sq_input'
+source '$_sq_theme'
 # <<< pride-shell <<<
 EOF
 else
@@ -464,13 +496,13 @@ else
 
 # >>> pride-shell >>>
 # Pride Shell Theme Configuration
-# Installed on $(date)
+# Installed on $_sq_date
 # Managed by turn_your_shell_a_lesbian.sh -- do not edit between the sentinels.
-export PRIDE_THEME_MODE="$PRIDE_THEME_MODE"
-export PRIDE_THEME_USER="$PRIDE_THEME_USER"
-export RAINBOW_TYPING="$RAINBOW_TYPING"
-export PRIDE_INPUT_COLOR="$PRIDE_INPUT_COLOR"
-source "$THEME_SCRIPT"
+export PRIDE_THEME_MODE='$_sq_mode'
+export PRIDE_THEME_USER='$_sq_user'
+export RAINBOW_TYPING='$_sq_rainbow'
+export PRIDE_INPUT_COLOR='$_sq_input'
+source '$_sq_theme'
 # <<< pride-shell <<<
 EOF
 fi

@@ -89,28 +89,49 @@ _ps_ble_apply() {
     if ! command -v ble-face >/dev/null 2>&1; then
         return 0
     fi
+    # Face names below are real ble.sh faces (see ble.sh/lib/core-syntax.sh).
+    # Errors from older ble.sh versions that don't ship every face are
+    # swallowed individually so a missing face never breaks the prompt.
+    #
+    # face:color pairs — rainbow colors when on, all _ps_input when off.
+    local _ps_face_colors
     if [ "$RAINBOW_TYPING" = "on" ]; then
-        ble-face -s command_builtin      "fg=#${_ps_r1}" 2>/dev/null || true
-        ble-face -s command_function     "fg=#${_ps_r2}" 2>/dev/null || true
-        ble-face -s command_alias        "fg=#${_ps_r3}" 2>/dev/null || true
-        ble-face -s command_file         "fg=#${_ps_r4}" 2>/dev/null || true
-        ble-face -s command_keyword      "fg=#${_ps_r5}" 2>/dev/null || true
-        ble-face -s command_suffix       "fg=#${_ps_r6}" 2>/dev/null || true
-        ble-face -s syntax_default       "fg=#${_ps_input}" 2>/dev/null || true
-        ble-face -s syntax_quoted        "fg=#${_ps_t1}" 2>/dev/null || true
-        ble-face -s syntax_expr          "fg=#${_ps_t2}" 2>/dev/null || true
-        ble-face -s syntax_varname       "fg=#${_ps_r2}" 2>/dev/null || true
-        ble-face -s syntax_param_expansion "fg=#${_ps_r6}" 2>/dev/null || true
-        ble-face -s argument_option      "fg=#${_ps_t1}" 2>/dev/null || true
+        _ps_face_colors=(
+            "command_builtin:${_ps_r1}"
+            "command_function:${_ps_r2}"
+            "command_alias:${_ps_r3}"
+            "command_file:${_ps_r4}"
+            "command_keyword:${_ps_r5}"
+            "command_suffix_load:${_ps_r6}"
+            "syntax_default:${_ps_input}"
+            "syntax_quoted:${_ps_t1}"
+            "syntax_expr:${_ps_t2}"
+            "syntax_varname:${_ps_r2}"
+            "syntax_param_expansion:${_ps_r6}"
+            "argument_option:${_ps_t1}"
+        )
     else
-        # Rainbow off: everything in the single input color.
-        local f
-        for f in command_builtin command_function command_alias command_file \
-                 command_keyword command_suffix syntax_default syntax_quoted \
-                 syntax_expr syntax_varname syntax_param_expansion argument_option; do
-            ble-face -s "$f" "fg=#${_ps_input}" 2>/dev/null || true
-        done
+        _ps_face_colors=(
+            "command_builtin:${_ps_input}"
+            "command_function:${_ps_input}"
+            "command_alias:${_ps_input}"
+            "command_file:${_ps_input}"
+            "command_keyword:${_ps_input}"
+            "command_suffix_load:${_ps_input}"
+            "syntax_default:${_ps_input}"
+            "syntax_quoted:${_ps_input}"
+            "syntax_expr:${_ps_input}"
+            "syntax_varname:${_ps_input}"
+            "syntax_param_expansion:${_ps_input}"
+            "argument_option:${_ps_input}"
+        )
     fi
+    local _entry _face _color
+    for _entry in "${_ps_face_colors[@]}"; do
+        _face="${_entry%%:*}"
+        _color="${_entry#*:}"
+        ble-face -s "$_face" "fg=#${_color}" 2>/dev/null || true
+    done
 }
 _ps_ble_apply
 

@@ -35,6 +35,14 @@ It launches the requested shell interactively with the theme sourced and the con
 
 > **Note on fish:** fish's line editor is compiled into the fish binary and does not expose a hook to recolor arbitrary ranges of the typed buffer. The fish port therefore approximates the effect by coloring different *token types* (commands, params, strings, options, …) with different pride-flag colors. It's a rainbow-flavored highlight, not a true per-word rainbow. See [Why fish can't do full parity](#why-fish-cant-do-full-parity) below.
 
+### Why fish can't do full parity
+
+zsh exposes the **Z-Line Editor (ZLE)**, which lets us register a `line-pre-redraw` hook that runs on every keystroke. We use `region_highlight` from inside that hook to colorize each character as the user types — that's how the per-word rainbow works on zsh.
+
+bash has no equivalent hook in plain Readline. The community project [`ble.sh`](https://github.com/akinomyoga/ble.sh) replaces Readline with a pure-bash line editor and exposes a `ble-face` system; the bash port re-faces the standard ble.sh syntax classes (`command_function`, `command_builtin`, `syntax_quoted`, …) with our pride palette. With ble.sh you get a multi-color, rainbow-flavored typing experience; without it, you get a colored prompt only.
+
+fish ships its own line editor compiled into the fish binary. There is no user-extensible per-keystroke hook, no `region_highlight`-equivalent, and no public API for "color characters N..M of the current buffer." The closest user-controllable knobs are the `fish_color_*` variables, which only let you choose **one color per token category** (command vs. parameter vs. string vs. option …). The fish port assigns a different pride-flag color to each token category — a rainbow-*flavored* highlight, not a true per-word rainbow. Fixing this fully would require patching fish's C++ source.
+
 ## Requirements
 
 - One of: **zsh**, **bash**, or **fish**.
@@ -60,28 +68,10 @@ bash ./turn_your_shell_a_lesbian.sh --shell=bash    # or --shell=zsh / --shell=f
 3. Restart your terminal, or apply immediately:
 
 ```bash
-# zsh
-source ~/.zshrc
-# bash
-source ~/.bashrc
-# fish
-source ~/.config/fish/config.fish
+source ~/.zshrc                          # zsh
+source ~/.bashrc                         # bash
+source ~/.config/fish/config.fish        # fish (run from inside fish)
 ```
-
-The installer will:
-
-- Detect (or accept via `--shell=`) your target shell.
-- Ask you to choose language (English/中文).
-- Let you preview styles (dark/light, rainbow typing on/off, input color).
-- Ask for a display name (defaults to your real system username).
-- Append a sentineled configuration block to the right rc file (`~/.zshrc`, `~/.bashrc`, or `~/.config/fish/config.fish`) that exports:
-
-- `PRIDE_THEME_MODE`
-- `PRIDE_THEME_USER`
-- `RAINBOW_TYPING`
-- `PRIDE_INPUT_COLOR`
-
-…and then sources the shell-appropriate theme file (`lesbiancolor.sh` / `.bash` / `.fish`).
 
 ## Uninstall
 
@@ -137,23 +127,43 @@ Once installed:
 - `rainbow-on`: enable rainbow typewriter
 - `rainbow-off`: disable rainbow typewriter
 
-## Notes
+## Known issues
 
-- On **zsh**, the theme sets `PROMPT` and registers a ZLE `line-pre-redraw` hook to colorize input per-word.
-- On **bash**, the theme sets `PS1` (and `PS0` for color-reset before command execution). If `ble.sh` is loaded, the theme additionally remaps `ble-face` syntax highlight faces to the pride-flag palette.
-- On **fish**, the theme defines `fish_prompt` and sets the `fish_color_*` variables to a rainbow-flavored palette (per token type, not per word — see [Why fish can't do full parity](#why-fish-cant-do-full-parity)).
-- The installer temporarily resizes the terminal to `95x24` to fit its TUI.
-
-## Why fish can't do full parity
-
-zsh's ZLE and `ble.sh` both expose programmable hooks to recolor arbitrary ranges of the currently-typed buffer (`region_highlight`, custom highlight layers). Fish's line editor is written in C++ and compiled into the `fish` binary; the only user-facing knobs for input coloring are the `fish_color_*` variables, which let you pick one color per *token type* (command, param, quote, option, …) — not one color per *word*. There is no `fish_prompt`-like hook that runs on every keystroke with write access to the rendered buffer. Producing true per-word rainbow-as-you-type in fish would require patching fish's C++ source, or writing an entire replacement line editor in fishscript (intercepting every keystroke, disabling fish's own highlighter / autosuggestions / history search). Neither is a sustainable shipping option, so the fish port delivers the best faithful approximation instead.
+| Issue | Workaround |
+| --- | --- |
+| **VS Code / Cursor / Windsurf integrated terminal**: running the installer from inside **fish** may cause the menu to freeze or input to garble. | Run the installer in **macOS Terminal.app** (or any standalone terminal) instead. The installed theme itself works fine in IDE terminals afterwards. |
+| The installer temporarily resizes the terminal to `95×24`. | If your window manager overrides this, just make the terminal ≥ 95 columns wide manually. |
 
 ## Tested on
 
-- **zsh** on macOS — `Terminal.app`, VS Code / Cursor / Windsurf integrated terminals.
-- **bash** and **fish** ports: syntax-checked and sourced in non-interactive subshells; live TUI testing pending per-shell. Reports welcome.
+| Shell | macOS Terminal.app | VS Code / Cursor / Windsurf | iTerm2 / Alacritty / Kitty |
+| --- | --- | --- | --- |
+| zsh | ✅ | ✅ | Expected to work |
+| bash | ✅ | ✅ | Expected to work |
+| fish | ✅ | ✅ theme, ⚠️ installer (see above) | Expected to work |
 
-Other terminals (iTerm2, Alacritty, Kitty, GNOME Terminal, …) are expected to work as long as they run one of the supported shells and support 24-bit color.
+Any terminal with 24-bit color support should work.
+
+## Running the tests
+
+For contributors. The repo ships three test layers:
+
+```bash
+# 1. Logic tests (no PTY) — strip-block regex, palette consistency, syntax check.
+./scripts/test-logic.sh
+
+# 2. Interactive end-to-end installer test (requires `expect`).
+#    Spawns each parent shell under a PTY with HOME=$(mktemp -d) and walks
+#    the entire menu flow, asserting the success message at the end.
+./scripts/test-installer-interactive.expect bash
+./scripts/test-installer-interactive.expect zsh
+./scripts/test-installer-interactive.expect fish
+
+# 3. Full suite (combines both layers).
+./scripts/test-all.sh
+```
+
+The interactive test never touches your real `~/.zshrc` / `~/.bashrc` / fish config — it points `$HOME` at a throwaway temp directory and cleans it up on exit.
 
 ## Credits & Attribution
 
@@ -198,28 +208,10 @@ bash ./turn_your_shell_a_lesbian.sh --shell=bash    # 或 --shell=zsh / --shell=
 3. 重启终端，或立刻生效：
 
 ```bash
-# zsh
-source ~/.zshrc
-# bash
-source ~/.bashrc
-# fish
-source ~/.config/fish/config.fish
+source ~/.zshrc                          # zsh
+source ~/.bashrc                         # bash
+source ~/.config/fish/config.fish        # fish（在 fish 里执行）
 ```
-
-安装脚本会：
-
-- 检测（或通过 `--shell=` 接受）目标 shell。
-- 让你选择语言（English/中文）。
-- 预览并选择风格。
-- 询问显示用户名（默认为系统用户名）。
-- 在对应 shell 的 rc 文件（`~/.zshrc` / `~/.bashrc` / `~/.config/fish/config.fish`）中写入一个有哨兵注释的配置块，设置：
-
-- `PRIDE_THEME_MODE`
-- `PRIDE_THEME_USER`
-- `RAINBOW_TYPING`
-- `PRIDE_INPUT_COLOR`
-
-并用绝对路径 source 对应 shell 的主题文件（`lesbiancolor.sh` / `.bash` / `.fish`）。
 
 ## 卸载
 
@@ -273,17 +265,43 @@ source "/absolute/path/to/lesbiancolor.fish"
 - `rainbow-on`：开启彩虹打字机
 - `rainbow-off`：关闭彩虹打字机
 
-## 技术说明
+## 已知问题
 
-- **zsh**：设置 `PROMPT`，并注册 `line-pre-redraw` ZLE 钩子来逐词重染色输入。
-- **bash**：设置 `PS1`（并用 `PS0` 在执行命令前重置颜色）。如果检测到 `ble.sh` 已加载，会额外用 `ble-face` 将语法高亮色图置换成旗帜调色板。
-- **fish**：定义 `fish_prompt`，并把 `fish_color_*` 变量按 token 类型配成彩虹风近似（详见上文环境要求中的 fish 说明）。
-- 为了让终端 UI (TUI) 完美居中显示，安装脚本会临时将终端大小调整为 `95x24`。
+| 问题 | 解决方法 |
+| --- | --- |
+| **VS Code / Cursor / Windsurf 集成终端**：在 **fish** 里跑安装脚本可能出现菜单卡住或输入乱码。 | 改用 **macOS Terminal.app**（或其他独立终端）运行安装脚本。安装完成后，主题本身在 IDE 终端里使用没问题。 |
+| 安装脚本会临时将终端调整为 `95×24`。 | 如果窗口管理器阻止了自动调整，手动把终端拉宽到 ≥ 95 列即可。 |
 
 ## 测试过的终端
 
-- **zsh** on macOS — `Terminal.app`；以及 **VS Code / Cursor / Windsurf** 的集成终端。
-- **bash / fish** 端口：已通过语法检查和非交互式 source 检验；真交互 TUI 测试还在进行中，欢迎反馈。
+| Shell | macOS Terminal.app | VS Code / Cursor / Windsurf | iTerm2 / Alacritty / Kitty |
+| --- | --- | --- | --- |
+| zsh | ✅ | ✅ | 预计兼容 |
+| bash | ✅ | ✅ | 预计兼容 |
+| fish | ✅ | ✅ 主题正常，⚠️ 安装脚本（见上） | 预计兼容 |
+
+只要终端支持 24-bit 真彩色就能用。
+
+## 运行测试（贡献者）
+
+仓库提供三层测试：
+
+```bash
+# 1. 逻辑测试（无需 PTY）：strip-block 正则、配色一致性、语法检查。
+./scripts/test-logic.sh
+
+# 2. 交互式端到端安装测试（需要 `expect`）。
+#    会在 PTY 下启动各 shell，把 HOME 指向 mktemp -d 临时目录，
+#    跑完全部菜单流程，断言成功提示。
+./scripts/test-installer-interactive.expect bash
+./scripts/test-installer-interactive.expect zsh
+./scripts/test-installer-interactive.expect fish
+
+# 3. 全套（合并 1 和 2）。
+./scripts/test-all.sh
+```
+
+交互式测试不会动你真实的 `~/.zshrc` / `~/.bashrc` / fish 配置 —— 它把 `$HOME` 指到一个临时目录，结束后自动清理。
 
 ## 致谢 / 来源
 

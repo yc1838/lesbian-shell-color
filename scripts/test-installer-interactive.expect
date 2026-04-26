@@ -1,0 +1,138 @@
+#!/usr/bin/expect -f
+# =========================================================================
+# test-installer-interactive.expect
+# End-to-end test for the interactive installer under a real PTY.
+#
+# Usage:
+#   ./scripts/test-installer-interactive.expect [fish|bash|zsh]
+#
+# What it does:
+#   1. Spawns the chosen parent shell.
+#   2. Runs turn_your_shell_a_lesbian.sh from inside that shell.
+#   3. Sends keystrokes to navigate every menu (language → shell → theme → username).
+#   4. Asserts the installer prints its success message.
+#
+# A non-zero exit means something hung or produced unexpected output.
+# =========================================================================
+
+set timeout 15
+set parent_shell [lindex $argv 0]
+if {$parent_shell eq ""} {
+    set parent_shell "bash"
+}
+
+# Resolve paths
+set script_dir [file dirname [file normalize [info script]]]
+set repo_dir   [file dirname $script_dir]
+set installer  "$repo_dir/turn_your_shell_a_lesbian.sh"
+
+# Use a throwaway HOME so we never touch the real ~/.zshrc / config.fish.
+set tmpdir [exec mktemp -d]
+set env(HOME) $tmpdir
+
+# Ensure the fish config dir exists (fish needs it).
+file mkdir "$tmpdir/.config/fish"
+
+proc cleanup {} {
+    global tmpdir
+    if {[file exists $tmpdir]} { file delete -force $tmpdir }
+}
+proc fail {msg} {
+    puts "\n❌ FAIL ($msg)"
+    cleanup
+    exit 1
+}
+
+# ---- Locate a shell binary by name (PATH first, then common Homebrew paths) -
+proc find_shell {name} {
+    if {[catch {set p [exec command -v $name]} err] == 0 && $p ne ""} {
+        return [string trim $p]
+    }
+    foreach candidate [list "/opt/homebrew/bin/$name" "/usr/local/bin/$name" "/usr/bin/$name" "/bin/$name"] {
+        if {[file executable $candidate]} { return $candidate }
+    }
+    return ""
+}
+
+# ---- Spawn the parent shell ------------------------------------------------
+puts "=== Running installer from: $parent_shell ==="
+
+switch $parent_shell {
+    fish {
+        set fish_bin [find_shell fish]
+        if {$fish_bin eq ""} { fail "fish binary not found on PATH" }
+        spawn $fish_bin --no-config --interactive
+    }
+    bash {
+        set bash_bin [find_shell bash]
+        if {$bash_bin eq ""} { fail "bash binary not found on PATH" }
+        spawn $bash_bin --norc --noprofile
+    }
+    zsh {
+        set zsh_bin [find_shell zsh]
+        if {$zsh_bin eq ""} { fail "zsh binary not found on PATH" }
+        spawn $zsh_bin -f -d
+    }
+    default {
+        puts "Unknown shell: $parent_shell"
+        exit 2
+    }
+}
+
+# Wait for a prompt, then launch the installer.
+sleep 0.5
+send "\"$installer\"\r"
+
+# ---- Step 1: Language menu — press Enter for English (first option) ---------
+expect {
+    -re {language|语言} { puts "\n✅ Language menu appeared" }
+    timeout             { fail "Language menu did not appear" }
+}
+sleep 0.3
+send "\r"
+
+# ---- Step 2: Shell menu — press Enter for detected/default shell ------------
+# After language selection, a clear happens, then the shell menu appears.
+expect {
+    -re {shell|Shell}   { puts "✅ Shell menu appeared" }
+    timeout             { fail "Shell menu did not appear" }
+}
+sleep 0.3
+send "\r"
+
+# ---- Step 3: Theme menu — press Enter for first theme ----------------------
+expect {
+    -re {style|风格|typewriter|打字机|preview|预览|ENTER|回车} {
+        puts "✅ Theme menu appeared"
+    }
+    timeout { fail "Theme menu did not appear" }
+}
+sleep 0.3
+send "\r"
+
+# ---- Step 4: Username — press Enter for default ----------------------------
+expect {
+    -re {username|名字|display|显示} { puts "✅ Username prompt appeared" }
+    timeout                          { fail "Username prompt did not appear" }
+}
+sleep 0.3
+send "\r"
+
+# ---- Step 5: Expect success -------------------------------------------------
+expect {
+    -re {✅|success|成功} { puts "✅ Installation succeeded" }
+    timeout               { fail "Installation did not finish" }
+}
+
+# ---- Teardown ---------------------------------------------------------------
+sleep 0.3
+send "exit\r"
+# Some shells (fish) are slow to exit; don't hang forever.
+set timeout 5
+catch {expect eof}
+catch {close}
+catch {wait}
+
+cleanup
+puts "\n=== PASSED: installer completes from $parent_shell ===\n"
+exit 0

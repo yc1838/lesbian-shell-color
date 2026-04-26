@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Security:** the username prompt in the installer now single-quote-escapes its value before writing it to the rc file. Previously, a username containing a `"` character could break out of the surrounding double-quoted heredoc and inject arbitrary shell commands that would run on every new shell. The new implementation in `_sq_escape` uses the standard POSIX single-quote-escape technique (`'` → `'\''`) and the rc-file injection now uses single-quoted values throughout. The `read` call also uses `-r` so backslashes in usernames are preserved literally.
+- **Uninstall corruption:** `_strip_pride_block` previously consumed the newline both **before** and **after** the sentineled block, which silently glued together the surrounding non-blank lines (e.g. `export FOO=1` + `# >>> ... <<<` + `export BAR=1` would become `export FOO=1export BAR=1` after uninstall). The regex is now anchored with the `m` flag at start-of-line and only consumes the trailing newline of the closing sentinel, leaving the preceding line intact.
+- **bash/ble.sh face name:** `command_suffix` was a typo for the real ble.sh face `command_suffix_load`. The bogus name was silently swallowed by `2>/dev/null` so nothing visibly broke, but the intended r6 color was never applied to that face. Corrected.
+- **Hardcoded fish path in test:** `scripts/test-installer-interactive.expect` previously hardcoded `/opt/homebrew/bin/fish`, which broke the test on Linux and on non-Homebrew macOS installs. The script now searches `$PATH` first and falls back to common Homebrew/system paths.
+
+### Added
+- README now has the `## Why fish can't do full parity` section that the in-doc link `[Why fish can't do full parity](#why-fish-cant-do-full-parity)` already pointed to (anchor was previously dangling).
+- README "Running the tests" / "运行测试" section documenting `./scripts/test-logic.sh`, `./scripts/test-installer-interactive.expect`, and `./scripts/test-all.sh` for contributors.
+
 ## [1.1.0] - 2026-04-24
 
 ### Added
