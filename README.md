@@ -1,3 +1,5 @@
+
+
 # lesbian-shell-color
 
 [![License: MIT](https://img.shields.io/github/license/yc1838/lesbian-shell-color)](./LICENSE)
@@ -179,7 +181,7 @@ The interactive test never touches your real `~/.zshrc` / `~/.bashrc` / fish con
 
 仓库内容：
 
-- `turn_your_shell_a_lesbian.sh`：交互式安装/卸载脚本（会在 `~/.zshrc` 里追加/移除一段配置）。
+- `turn_your_shell_a_lesbian.sh`：交互式安装/卸载脚本（会在 `~/.zshrc`、`~/.bashrc` 或 `~/.config/fish/config.fish` 里追加/移除一段配置）。
 - `lesbiancolor.sh`：真正的主题文件（包含 Prompt 与 ZLE 输入上色 Hook）。
 
 ## 环境要求
